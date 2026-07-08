@@ -1,7 +1,7 @@
 """All tunable settings in one place."""
 
 # Camera / server
-CAMERA_INDEX = 0
+CAMERA_INDEX = 1
 HOST = "0.0.0.0"        # reachable on the LAN; never port-forward to the internet
 PORT = 8000
 TOKEN = "change-me"     # admin token for the control endpoints
@@ -18,6 +18,7 @@ LOG_PATH = "log.jsonl"
 # Recognition
 MATCH_THRESHOLD = 1.0     # L2 distance; lower = stricter (tune it, see README)
 LIVENESS_THRESHOLD = 0.5  # required probability that the face is real
+TEXTURE_THRESHOLD = 250   # Laplacian variance; below this = too smooth, likely a photo/screen
 LOG_COOLDOWN = 5          # seconds between repeated logs of the same person
 
 # Enrollment

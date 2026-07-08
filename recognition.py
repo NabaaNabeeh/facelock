@@ -44,12 +44,19 @@ def banner(frame, text, color=ORANGE):
 def identify_step(state, frame, boxes, models, last_logged):
     liveness, embedder = models
     for box in boxes:
-        if fl.liveness_score(liveness, frame, box) < config.LIVENESS_THRESHOLD:
-            draw(frame, box, "Spoof", RED)
-            continue
         crop = fl.tight_crop(frame, box)
         if crop is None:
             continue
+
+        score = fl.liveness_score(liveness, frame, box)
+        texture = fl.texture_score(crop)
+        print("SCORE:", round(score, 3), "| TEXTURE:", round(texture, 2))  
+
+        is_live = (score >= config.LIVENESS_THRESHOLD) and (texture >= config.TEXTURE_THRESHOLD)
+        if not is_live:
+            draw(frame, box, "Spoof", RED)
+            continue
+
         name, dist = fl.identify(state.db, fl.embed(embedder, crop))
         draw(frame, box, f"{name} ({dist:.2f})", GREEN if name != "Unknown" else RED)
         if name != "Unknown" and time.time() - last_logged.get(name, 0) > config.LOG_COOLDOWN:
@@ -60,7 +67,8 @@ def identify_step(state, frame, boxes, models, last_logged):
 def enroll_step(state, enroll, frame, boxes, models):
     liveness, embedder = models
     if time.time() > enroll["deadline"]:
-        print(f"Enrollment of '{state.enroll_name}' timed out.")
+        print(f"Enrollment of '{state.enroll_name}' timed out "
+              f"(pose {len(enroll['poses'])}/{config.POSES_REQUIRED}).")
         state.mode = "identify"
         return
     if len(boxes) > 1:
@@ -76,6 +84,11 @@ def enroll_step(state, enroll, frame, boxes, models):
     crop = fl.tight_crop(frame, box)
     if crop is None:
         return
+
+    if fl.texture_score(crop) < config.TEXTURE_THRESHOLD:
+        draw(frame, box, "Spoof rejected", RED)
+        return
+
     e = fl.embed(embedder, crop)
 
     if any(np.linalg.norm(e - p) < config.MIN_POSE_DIST for p in enroll["poses"]):
@@ -91,6 +104,7 @@ def enroll_step(state, enroll, frame, boxes, models):
             pose = np.stack(enroll["samples"]).mean(axis=0)
             enroll["poses"].append(pose / np.linalg.norm(pose))
             enroll["samples"] = []
+            enroll["deadline"] = time.time() + config.ENROLL_TIMEOUT  # fresh window for the next pose
             msg = "pose captured - now move"
 
     draw(frame, box, f"Pose {len(enroll['poses'])}/{config.POSES_REQUIRED}: {msg}", ORANGE)
@@ -105,9 +119,9 @@ def run(state):
     detector = fl.load_session(config.DETECTOR_PATH)
     models = (fl.load_session(config.LIVENESS_PATH),
               fl.load_session(config.EMBEDDER_PATH))
-    cap = cv2.VideoCapture(config.CAMERA_INDEX)
+    cap = cv2.VideoCapture(config.CAMERA_INDEX, cv2.CAP_DSHOW)
     last_logged = {}    # name -> time of last log (cooldown)
-    enroll = None       # active enrollment progress, or None
+    enroll = None        # active enrollment progress, or None
 
     while True:
         ok, frame = cap.read()

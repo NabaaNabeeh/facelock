@@ -77,7 +77,25 @@ def liveness_score(session, frame, box):
     logits = _run(session, x)[0][0]
     probs = np.exp(logits - logits.max())
     probs /= probs.sum()
-    return float(probs[1])   # class 1 = real (Silent-Face convention; see README)
+    return float(probs[2])   # class 2 = real (confirmed via debug print — 3-class output)
+
+
+# ---------------- Texture analysis (2D/3D signal, single-frame) ----------------
+
+def texture_score(crop):
+    """Laplacian variance — measures fine detail/texture in a face crop.
+
+    Real skin recaptured by a camera typically shows different high-frequency
+    detail than a printed photo or a screen replay. This is computed from a
+    single still frame, so it does not depend on movement/timing at all —
+    useful as a secondary signal alongside the liveness model, especially when
+    the model's own scores are compressed/flattened by a lossy video pipeline
+    (e.g. a virtual webcam like iVCam).
+    """
+    if crop is None or crop.size == 0:
+        return 0.0
+    gray = cv2.cvtColor(cv2.resize(crop, (100, 100)), cv2.COLOR_BGR2GRAY)
+    return float(cv2.Laplacian(gray, cv2.CV_64F).var())
 
 
 # ---------------- Embedding (MobileFaceNet, 112x112 input) ----------------

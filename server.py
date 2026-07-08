@@ -36,7 +36,10 @@ def stream():
                 yield (b"--frame\r\nContent-Type: image/jpeg\r\n\r\n"
                        + state.frame_jpeg + b"\r\n")
             time.sleep(0.05)
-    return Response(gen(), mimetype="multipart/x-mixed-replace; boundary=frame")
+    response = Response(gen(), mimetype="multipart/x-mixed-replace; boundary=frame")
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
+    return response
 
 
 @app.route("/log")

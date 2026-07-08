@@ -1,2 +1,6 @@
 /models
 /README.md
+__pycache__/
+*.pyc
+face_db.npy
+log.jsonl
